@@ -1,0 +1,58 @@
+name: CI (feature branches)
+
+on:
+  push:
+    branches:
+      - 'feature/**'
+  pull_request:
+    branches:
+      - master
+
+concurrency:
+  group: ci-feature-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_PATH: src/RandomFriendlyNameGenerator/RandomFriendlyNameGenerator.csproj
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.x'
+
+      - name: Restore
+        run: dotnet restore "$PROJECT_PATH"
+
+      - name: Build (Release)
+        run: dotnet build "$PROJECT_PATH" --configuration Release --no-restore
+
+      # --- Robust test discovery + conditional execution ---
+      - name: Discover test projects
+        id: discover_tests
+        shell: bash
+        run: |
+          # Look for common patterns: tests folder or *Tests.csproj anywhere
+          mapfile -t TEST_PROJECTS < <(git ls-files 'tests/**/*.csproj' '**/*.[Tt]ests.csproj' 2>/dev/null | sort -u)
+          if [ ${#TEST_PROJECTS[@]} -eq 0 ]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No test projects found. Skipping test step."
+          else
+            printf '%s\n' "${TEST_PROJECTS[@]}" > test-projects.txt
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Discovered test projects:"
+            cat test-projects.txt
+          fi
+
+      - name: Test
+        if: steps.discover_tests.outputs.found == 'true'
+        run: |
+          while read -r proj; do
+            echo "Running tests in: $proj"
+            dotnet test "$proj" --configuration Release --no-build --verbosity normal
+          done < test-projects.txt
