@@ -6,10 +6,14 @@ on:
       - master
 
 jobs:
-  build:
+  build-and-publish:
     runs-on: ubuntu-latest
+    env:
+      PROJECT_PATH: src/RandomFriendlyNameGenerator/RandomFriendlyNameGenerator.csproj
+      PACKAGE_ID: RandomFriendlyNameGenerator
+      NUGET_SOURCE: https://api.nuget.org/v3/index.json
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup .NET
@@ -17,34 +21,40 @@ jobs:
         with:
           dotnet-version: '8.x'
 
-      - name: Restore dependencies
-        run: dotnet restore
+      - name: Restore
+        run: dotnet restore $PROJECT_PATH
 
-      - name: Build
-        run: dotnet build --configuration Release --no-restore
+      - name: Build (Release)
+        run: dotnet build $PROJECT_PATH --configuration Release --no-restore
 
       - name: Extract version from .csproj
         id: get_version
+        shell: bash
         run: |
-          VERSION=$(grep -oPm1 "(?<=<Version>)[^<]+" ./RandomFriendlyNameGenerator.csproj)
-          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          VERSION=$(grep -oPm1 '(?<=<Version>)[^<]+' "$PROJECT_PATH" || true)
+          if [ -z "$VERSION" ]; then
+            echo "Version element not found in $PROJECT_PATH"; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Check if version already exists on NuGet
         id: version_check
+        shell: bash
         run: |
-          PACKAGE_ID="RandomFriendlyNameGenerator"
-          VERSION="${{ steps.get_version.outputs.VERSION }}"
-          if curl --silent --fail "https://api.nuget.org/v3-flatcontainer/${PACKAGE_ID,,}/$VERSION/${PACKAGE_ID,,}.$VERSION.nupkg" ; then
-            echo "Version $VERSION already exists on NuGet. Skipping publish."
-            echo "SKIP_PUBLISH=true" >> $GITHUB_ENV
+          VERSION='${{ steps.get_version.outputs.version }}'
+          LOWER_ID=$(echo "${PACKAGE_ID}" | tr '[:upper:]' '[:lower:]')
+          URL="https://api.nuget.org/v3-flatcontainer/${LOWER_ID}/${VERSION}/${LOWER_ID}.${VERSION}.nupkg"
+          if curl -sSfI "$URL" >/dev/null; then
+            echo "skip_publish=true" >> "$GITHUB_OUTPUT"
+            echo "NuGet version $VERSION already exists. Skipping publish."
           else
-            echo "SKIP_PUBLISH=false" >> $GITHUB_ENV
+            echo "skip_publish=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Pack
-        if: env.SKIP_PUBLISH == 'false'
-        run: dotnet pack --configuration Release --no-build --output ./nupkg
+        if: steps.version_check.outputs.skip_publish == 'false'
+        run: dotnet pack $PROJECT_PATH --configuration Release --no-build --output ./nupkg -p:ContinuousIntegrationBuild=true
 
       - name: Push to NuGet
-        if: env.SKIP_PUBLISH == 'false'
-        run: dotnet nuget push ./nupkg/*.nupkg --source https://api.nuget.org/v3/index.json --api-key ${{ secrets.NUGET_API_KEY }}
+        if: steps.version_check.outputs.skip_publish == 'false'
+        run: dotnet nuget push ./nupkg/*.nupkg --source $NUGET_SOURCE --api-key ${{ secrets.NUGET_API_KEY }} --skip-duplicate
