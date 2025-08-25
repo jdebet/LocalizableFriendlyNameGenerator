@@ -3,14 +3,10 @@ name: CI (feature branches)
 on:
   push:
     branches:
-      - 'feature/**'       # run on every commit to any feature/* branch
-    paths-ignore:
-      - '**.md'            # optional: skip doc-only changes
+      - 'feature/**'
   pull_request:
     branches:
       - master
-    paths-ignore:
-      - '**.md'
 
 concurrency:
   group: ci-feature-${{ github.ref }}
@@ -30,21 +26,33 @@ jobs:
         with:
           dotnet-version: '8.x'
 
-      # Optional NuGet cache to speed up builds
-      - name: Cache NuGet
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
-          restore-keys: |
-            ${{ runner.os }}-nuget-
-
       - name: Restore
         run: dotnet restore "$PROJECT_PATH"
 
       - name: Build (Release)
         run: dotnet build "$PROJECT_PATH" --configuration Release --no-restore
 
+      # --- Robust test discovery + conditional execution ---
+      - name: Discover test projects
+        id: discover_tests
+        shell: bash
+        run: |
+          # Look for common patterns: tests folder or *Tests.csproj anywhere
+          mapfile -t TEST_PROJECTS < <(git ls-files 'tests/**/*.csproj' '**/*.[Tt]ests.csproj' 2>/dev/null | sort -u)
+          if [ ${#TEST_PROJECTS[@]} -eq 0 ]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No test projects found. Skipping test step."
+          else
+            printf '%s\n' "${TEST_PROJECTS[@]}" > test-projects.txt
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Discovered test projects:"
+            cat test-projects.txt
+          fi
+
       - name: Test
-        # If you add tests later, point this at your test project or solution
-        run: dotnet test --configuration Release --no-build --verbosity normal
+        if: steps.discover_tests.outputs.found == 'true'
+        run: |
+          while read -r proj; do
+            echo "Running tests in: $proj"
+            dotnet test "$proj" --configuration Release --no-build --verbosity normal
+          done < test-projects.txt
