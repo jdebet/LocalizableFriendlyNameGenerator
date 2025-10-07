@@ -1,16 +1,11 @@
-![Logo](https://raw.githubusercontent.com/bartosz-jarmuz/RandomFriendlyNameGenerator/master/rfngLogotype.png)
-# RandomFriendlyNameGenerator
+# LocalizableFriendlyNameGenerator
+This is a WIP fork of [RandomFriendlyNameGenerator](https://github.com/bartosz-jarmuz/RandomFriendlyNameGenerator) by bartosz-jarmuz.
+> **Get the original from NuGet: https://www.nuget.org/packages/RandomFriendlyNameGenerator**
+
 Simple but flexible and powerful utility for generating random names and identifiers - with configurable number of components, separators, length and structure, usable in a single line of code.
+Aims to provide an option to use localized words.
 
-> **Get it from NuGet: https://www.nuget.org/packages/RandomFriendlyNameGenerator**  
 
-> **Try it out:  
-> https://namegenerator.azurewebsites.net/api/GetName  
-> https://namegenerator.azurewebsites.net/api/GetNames/10 (if you want to get 10 names)    
-> *or with more params*    
-> https://namegenerator.azurewebsites.net/api/GetNames/10?template=BobTheBuilder&orderStyle=BobTheBuilderStyle&separator=-**  
-
-*\*This is not guaranteed service, i.e. this AzureFunction might get disabled without notice*
 
 # Examples
 In all methods you can specify the separator, the length restriction and whether generated words should all start with a single character (i.e. alliteration).  
